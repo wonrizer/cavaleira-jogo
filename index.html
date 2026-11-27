@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<title>A Cavaleira: Metade Invisível</title>
+<title>A Cavaleira: A Metade Invisível</title>
 <style>
 :root{--ink:#2a1a12;--paper:#f3e6c8;--gold:#c9962b;--blue:#1d3f8a;--red:#9b2335}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -33,6 +33,11 @@ ul.facts li.got::marker{content:"\2605  ";color:var(--gold)}
 #touch .g{display:flex;gap:2vw;pointer-events:auto}
 .tb{width:17vmin;height:17vmin;max-width:90px;max-height:90px;border-radius:50%;background:rgba(243,230,200,.35);border:3px solid rgba(243,230,200,.8);color:#fff;font:700 28px sans-serif;display:flex;align-items:center;justify-content:center}
 .tb.on{background:rgba(201,150,43,.7)}
+#pz{position:absolute;right:.4%;top:0;height:6.25%;aspect-ratio:1;display:none;align-items:center;justify-content:center;background:none;border:0;color:#fff;font:700 1.3em sans-serif;cursor:pointer;z-index:3}
+#pz.show{display:flex}
+ol.rules{text-align:left;margin:.3em 0;padding-left:1.4em;font-size:.95em;line-height:1.3}
+ol.rules li{margin:.2em 0}
+.card h3{margin:.6em 0 .2em;font-size:1.1em;color:var(--red);text-align:left}
 @media (pointer:coarse){#touch{display:flex}}
 </style>
 </head>
@@ -40,6 +45,7 @@ ul.facts li.got::marker{content:"\2605  ";color:var(--gold)}
 <div id="app">
   <div id="wrap">
     <canvas id="c" width="800" height="480"></canvas>
+    <button id="pz" title="Pausar (P)">&#10074;&#10074;</button>
     <div id="ov"><div class="card" id="card"></div></div>
   </div>
 </div>
@@ -54,7 +60,7 @@ const T=32,W=800,H=480,ROWS=15,GROUND=13;
 
 const LEVELS=[
 {
- name:"Fase 1: O Mito e a Realidade", short:"O Mito e a Realidade",
+ name:"Fase 1: O Mito e a Realidade", short:"O Mito e a Realidade", check:42,
  intro:"Pule nos mitos para derrotá-los e bata nos blocos dourados de baixo para cima para descobrir a realidade.",
  sky:["#8ecdf2","#e8f4fb"],hill:"#7bb36a",hill2:"#5f9a58",cols:84,
  ground:[[0,24],[28,50],[54,83]],
@@ -73,7 +79,7 @@ const LEVELS=[
  ]
 },
 {
- name:"Fase 2: Leis e Casamento", short:"Leis e Casamento",
+ name:"Fase 2: Leis e Casamento", short:"Leis e Casamento", check:50,
  intro:"Atravesse o reino das leis. Cada bloco revela uma regra que moldava a vida das mulheres.",
  sky:["#f7c88a","#fbe9cf"],hill:"#9db068",hill2:"#7f9a55",cols:90,
  ground:[[0,20],[24,44],[48,66],[70,89]],
@@ -93,7 +99,7 @@ const LEVELS=[
  ]
 },
 {
- name:"Fase 3: Trabalho e Cidade", short:"Trabalho e Cidade",
+ name:"Fase 3: Trabalho e Cidade", short:"Trabalho e Cidade", check:56,
  intro:"Do campo à cidade: descubra o trabalho que sustentava a economia medieval.",
  sky:["#f3a46b","#fde0b5"],hill:"#8a9a5a",hill2:"#6e7f48",cols:92,
  ground:[[0,18],[22,40],[44,58],[62,91]],
@@ -113,7 +119,7 @@ const LEVELS=[
  ]
 },
 {
- name:"Fase 4: Imagens e Margens", short:"Imagens e Margens",
+ name:"Fase 4: Imagens e Margens", short:"Imagens e Margens", check:62,
  intro:"Cuidado com os estereótipos! Derrote as imagens falsas e descubra o que a história realmente mostra.",
  sky:["#b88fd0","#f1d3e6"],hill:"#7a6aa3",hill2:"#5f5188",cols:92,
  ground:[[0,16],[20,38],[42,56],[60,91]],
@@ -133,7 +139,7 @@ const LEVELS=[
  ]
 },
 {
- name:"Fase 5: Vozes e Joana d'Arc", short:"Vozes e Joana d'Arc",
+ name:"Fase 5: Vozes e Joana d'Arc", short:"Vozes e Joana d'Arc", check:50,
  intro:"A fase final! Reivindique a voz das mulheres e derrote o Preconceito (3 pulos na cabeça dele) para abrir o castelo.",
  sky:["#2a2f55","#7b5a78"],hill:"#3b3a63",hill2:"#2c2b4d",cols:100,night:true,
  ground:[[0,20],[24,44],[48,99]],
@@ -159,13 +165,13 @@ const cv=document.getElementById("c"),cx=cv.getContext("2d");
 cx.imageSmoothingEnabled=false;
 const ov=document.getElementById("ov"),card=document.getElementById("card");
 let S={lv:0,tiles:null,player:null,enemies:[],coins:[],cam:0,hearts:3,coinCount:0,factsFound:new Set(),
- state:"menu",toast:"",toastT:0,flagLocked:false,time:0,totals:{coins:0,facts:0,quiz:0,stomps:0},lvStomps:0,lvCoins:0,tries:0,levelFacts:new Set()};
+ state:"menu",toast:"",toastT:0,flagLocked:false,time:0,totals:{coins:0,facts:0,quiz:0,stomps:0},lvStomps:0,lvCoins:0,tries:0,levelFacts:new Set(),cp:null,parts:[],pops:[],shake:0,lvTime:0,counted:false,mute:false};
 const keys={l:false,r:false,j:false};
 let jumpHeld=false;
 
 /* ================= SOM ================= */
 let AC=null;
-function beep(f,d,t,v){try{AC=AC||new (window.AudioContext||window.webkitAudioContext)();const o=AC.createOscillator(),g=AC.createGain();o.type=t||"square";o.frequency.value=f;g.gain.value=v||.04;o.connect(g);g.connect(AC.destination);o.start();g.gain.exponentialRampToValueAtTime(.0001,AC.currentTime+d);o.stop(AC.currentTime+d)}catch(e){}}
+function beep(f,d,t,v){if(S.mute)return;try{AC=AC||new (window.AudioContext||window.webkitAudioContext)();const o=AC.createOscillator(),g=AC.createGain();o.type=t||"square";o.frequency.value=f;g.gain.value=v||.04;o.connect(g);g.connect(AC.destination);o.start();g.gain.exponentialRampToValueAtTime(.0001,AC.currentTime+d);o.stop(AC.currentTime+d)}catch(e){}}
 const sfx={jump:()=>beep(520,.12),coin:()=>{beep(880,.08);setTimeout(()=>beep(1180,.1),70)},stomp:()=>beep(200,.12,"sawtooth"),hurt:()=>beep(130,.25,"sawtooth"),fact:()=>{beep(660,.1);setTimeout(()=>beep(880,.1),90);setTimeout(()=>beep(1100,.16),180)},win:()=>{[523,659,784,1046].forEach((f,i)=>setTimeout(()=>beep(f,.18),i*130))}};
 
 /* ================= CONSTRUÇÃO DA FASE ================= */
@@ -181,22 +187,34 @@ function buildLevel(i){
  S.coins=[];L.coins.forEach(([c,r,n])=>{for(let k=0;k<n;k++)S.coins.push({x:(c+k)*T+8,y:r*T+8,w:16,h:16,got:false,ph:Math.random()*6})});
  S.enemies=[];
  L.enemies.forEach(([c,label])=>S.enemies.push({x:c*T+2,y:GROUND*T-28,w:28,h:28,dir:-1,spd:1,label,hp:1,boss:false,dead:false,t:0}));
- if(L.boss){const [c,label]=L.boss;S.enemies.push({x:c*T,y:GROUND*T-60,w:60,h:60,dir:-1,spd:1.1,label,hp:3,boss:true,dead:false,t:0,flash:0})}
+ if(L.boss){const [c,label]=L.boss;S.enemies.push({x:c*T,y:GROUND*T-60,w:60,h:60,dir:-1,spd:1.1,label,hp:3,boss:true,dead:false,t:0,flash:0,vy:0,hop:0})}
  S.player={x:2*T,y:GROUND*T-44,w:24,h:42,vx:0,vy:0,on:false,dir:1,coy:0,inv:0,anim:0};
  S.player.y=GROUND*T-42;
  S.cam=0;S.hearts=3;S.lvStomps=0;S.lvCoins=0;S.levelFacts=new Set();
  S.flagLocked=!!L.boss;
+ S.cp=null;S.parts=[];S.pops=[];S.shake=0;S.lvTime=0;S.counted=false;
 }
 function solidAt(c,r){if(c<0||c>=S.tiles[0].length)return true;if(r<0)return false;if(r>=ROWS)return false;return S.tiles[r][c]!==0}
 function overlapTiles(x,y,w,h){const out=[];const c1=Math.floor(x/T),c2=Math.floor((x+w-.01)/T),r1=Math.floor(y/T),r2=Math.floor((y+h-.01)/T);for(let r=r1;r<=r2;r++)for(let c=c1;c<=c2;c++)if(solidAt(c,r))out.push([c,r]);return out}
 
 /* ================= LÓGICA ================= */
 function say(t){S.toast=t;S.toastT=140}
-function restartLevel(msg){S.tries++;buildLevel(S.lv);say(msg||"Tente de novo!")}
+function restartLevel(msg){
+ S.tries++;const cp=S.cp,facts=S.levelFacts,t=S.lvTime,L=LEVELS[S.lv];
+ buildLevel(S.lv);S.lvTime=t;S.levelFacts=facts;
+ facts.forEach(k=>{const [c,r]=L.blocks[k];S.tiles[r][c]=4});
+ if(cp!==null){S.cp=cp;S.player.x=cp*T}
+ S.player.inv=60;S.cam=Math.max(0,Math.min(S.player.x-W*.4,L.cols*T-W));
+ say((msg||"Tente de novo!")+(cp!==null?" (voltando ao checkpoint)":""));
+}
+function burst(x,y,col,n){for(let i=0;i<n;i++)S.parts.push({x,y,vx:(Math.random()-.5)*5,vy:-Math.random()*5-1,t:30+Math.random()*15,col})}
+function pop(x,y,txt){S.pops.push({x,y,txt,t:45})}
+function scoreNow(){const t=S.totals;let s=t.coins+t.facts*5+t.quiz*10+t.stomps*2+(t.boss||0)*18;if(!S.counted)s+=S.lvCoins+S.levelFacts.size*5+S.lvStomps*2;return s}
+function fmtTime(f){const s=Math.floor(f/60);return Math.floor(s/60)+":"+String(s%60).padStart(2,"0")}
 
 function update(){
  const p=S.player,L=LEVELS[S.lv];
- S.time++;if(S.toastT>0)S.toastT--;
+ S.time++;S.lvTime++;if(S.toastT>0)S.toastT--;if(S.shake>0)S.shake--;
  // movimento horizontal
  const target=(keys.r?1:0)-(keys.l?1:0);
  p.vx+=(target*3.4-p.vx)*.25;
@@ -227,26 +245,38 @@ function update(){
  if(p.inv>0)p.inv--;
  if(p.y>H+80){hurtDie("Cuidado com os buracos!");return}
  // moedas
- for(const c of S.coins){if(!c.got&&p.x<c.x+c.w&&p.x+p.w>c.x&&p.y<c.y+c.h&&p.y+p.h>c.y){c.got=true;S.lvCoins++;sfx.coin()}}
+ for(const c of S.coins){if(!c.got&&p.x<c.x+c.w&&p.x+p.w>c.x&&p.y<c.y+c.h&&p.y+p.h>c.y){c.got=true;S.lvCoins++;sfx.coin();burst(c.x+8,c.y+8,"#f6c93a",5)}}
  // inimigos
  for(const e of S.enemies){
   if(e.dead){e.t++;continue}
   e.x+=e.dir*e.spd;
+  if(e.boss){
+   e.vy+=.5;e.y+=e.vy;const fl=GROUND*T-e.h;
+   if(e.y>=fl){e.y=fl;e.vy=0;e.hop++;if(e.hop>(e.hp===1?55:e.hp===2?80:110)){e.hop=0;e.vy=-9.5}}
+  }
   const ac=Math.floor((e.dir>0?e.x+e.w+1:e.x-1)/T);
   const mid=Math.floor((e.y+e.h/2)/T),foot=Math.floor((e.y+e.h+2)/T);
-  if(solidAt(ac,mid)||!solidAt(ac,foot)){e.dir*=-1;e.x+=e.dir*e.spd*2}
+  if(solidAt(ac,mid)||(!e.vy&&!solidAt(ac,foot))){e.dir*=-1;e.x+=e.dir*e.spd*2}
   if(e.flash>0)e.flash--;
   if(p.x<e.x+e.w&&p.x+p.w>e.x&&p.y<e.y+e.h&&p.y+p.h>e.y){
    if(p.vy>0&&(p.y+p.h-e.y)<22){
-    e.hp--;p.vy=-8.5;sfx.stomp();e.flash=20;
-    if(e.hp<=0){e.dead=true;e.t=0;S.lvStomps++;if(e.boss){S.flagLocked=false;say("Preconceito derrotado! Vá até a bandeira!");sfx.fact()}}
+    e.hp--;p.vy=-8.5;sfx.stomp();e.flash=20;burst(e.x+e.w/2,e.y,"#c9a0dc",8);
+    if(e.boss&&e.hp>0){e.spd+=.6;say("Faltam "+e.hp+" pulos!")}
+    if(e.hp<=0){e.dead=true;e.t=0;S.lvStomps++;pop(e.x+e.w/2,e.y-10,e.boss?"+20":"+2");if(e.boss)S.totals.boss=1;if(e.boss){S.flagLocked=false;say("Preconceito derrotado! Vá até a bandeira!");sfx.fact()}}
    }else if(p.inv<=0){
-    S.hearts--;p.inv=100;p.vy=-6;sfx.hurt();
+    S.hearts--;p.inv=100;p.vy=-6;p.vx=(p.x<e.x?-1:1)*5;sfx.hurt();S.shake=14;
     if(S.hearts<=0){hurtDie("Acabaram os corações! Tente de novo.");return}
    }
   }
  }
  S.enemies=S.enemies.filter(e=>!(e.dead&&e.t>25));
+ // checkpoint
+ if(L.check&&S.cp===null&&p.x>L.check*T){S.cp=L.check;say("Checkpoint salvo!");sfx.fact();burst(L.check*T+8,GROUND*T-60,"#f6c93a",12)}
+ // partículas
+ for(const q of S.parts){q.x+=q.vx;q.y+=q.vy;q.vy+=.3;q.t--}
+ S.parts=S.parts.filter(q=>q.t>0);
+ for(const q of S.pops){q.y-=.8;q.t--}
+ S.pops=S.pops.filter(q=>q.t>0);
  // bandeira
  const fx=L.flag*T;
  if(p.x+p.w>fx&&p.x<fx+14){
@@ -260,25 +290,25 @@ function update(){
 function hurtDie(msg){sfx.hurt();restartLevel(msg)}
 
 function openFact(c,r){
- const k=S.blockIdx[c+","+r];S.tiles[r][c]=4;sfx.fact();
+ const k=S.blockIdx[c+","+r];S.tiles[r][c]=4;sfx.fact();pop(c*T+16,r*T-6,"+5");burst(c*T+16,r*T,"#fbe39a",10);
  S.levelFacts.add(k);
  const L=LEVELS[S.lv];
- S.state="modal";
+ S.state="modal";showPz(false);
  showCard(`<h2>Descoberta ${S.levelFacts.size} de ${L.facts.length}</h2><p>${L.facts[k]}</p><button class="btn" id="go">Continuar</button>`);
- document.getElementById("go").onclick=()=>{hideCard();S.state="play"};
+ document.getElementById("go").onclick=startPlay;
 }
 
 function finishLevel(){
- const L=LEVELS[S.lv];S.state="modal";sfx.win();
+ const L=LEVELS[S.lv];S.state="modal";sfx.win();S.counted=true;showPz(false);
  S.totals.coins+=S.lvCoins;S.totals.facts+=S.levelFacts.size;S.totals.stomps+=S.lvStomps;
  const items=L.facts.map((f,i)=>`<li class="${S.levelFacts.has(i)?"got":""}">${f}</li>`).join("");
- showCard(`<h1>Fase concluída!</h1><p class="sub">${L.short}</p><p>Moedas: ${S.lvCoins} | Descobertas: ${S.levelFacts.size}/${L.facts.length} | Mitos derrotados: ${S.lvStomps}</p><h2>O que você precisa saber desta fase</h2><ul class="facts">${items}</ul><button class="btn" id="go">Ir para o quiz</button>`);
+ showCard(`<h1>Fase concluída!</h1><p class="sub">${L.short}</p><p>Moedas: ${S.lvCoins} | Descobertas: ${S.levelFacts.size}/${L.facts.length} | Mitos derrotados: ${S.lvStomps} | Tempo: ${fmtTime(S.lvTime)}</p><h2>O que você precisa saber desta fase</h2><ul class="facts">${items}</ul><button class="btn" id="go">Ir para o quiz</button>`);
  document.getElementById("go").onclick=()=>runQuiz(0);
 }
 function runQuiz(i){
  const L=LEVELS[S.lv];
  if(i>=L.quiz.length){
-  if(S.lv+1<LEVELS.length){buildLevel(S.lv+1);showIntro()}else showEnd();return;
+  if(S.lv+1<LEVELS.length){const t=S.totals;buildLevel(S.lv+1);S.totals=t;showIntro()}else showEnd();return;
  }
  const q=L.quiz[i];
  showCard(`<h2>Quiz ${i+1} de ${L.quiz.length}</h2><p><b>${q.q}</b></p>${q.o.map((o,k)=>`<button class="opt" data-k="${k}">${o}</button>`).join("")}<p id="fb"></p>`);
@@ -294,30 +324,64 @@ function runQuiz(i){
  });
 }
 function showEnd(){
- const t=S.totals;const total=t.coins+t.facts*5+t.quiz*10+t.stomps*2;
+ const t=S.totals;const total=t.coins+t.facts*5+t.quiz*10+t.stomps*2+(t.boss||0)*18;showPz(false);
+ let best=0;try{best=+localStorage.getItem("cavaleira-recorde")||0;if(total>best)localStorage.setItem("cavaleira-recorde",total)}catch(e){}
+ const rec=total>best?"<b style='color:#9b2335'>Novo recorde!</b>":"Recorde: "+best;
  const maxQ=LEVELS.reduce((a,l)=>a+l.quiz.length,0),maxF=LEVELS.reduce((a,l)=>a+l.facts.length,0);
  const stars=t.quiz>=maxQ-1&&t.facts>=maxF-2?3:(t.quiz>=maxQ*.6?2:1);
- showCard(`<h1>A Metade Não Mais Invisível</h1><p style="font-size:2em;margin:.2em 0">${"&#9733;".repeat(stars)}${"&#9734;".repeat(3-stars)}</p><p>A mulher medieval não foi uma vítima silenciosa da história. Ela moldou a economia, construiu o imaginário literário e desbravou atalhos intelectuais e religiosos contra um sistema que tentou confiná-la. Elas foram as arquitetas ocultas do mundo moderno.</p><p><b>Sua pontuação: ${total}</b><br><span class="small">Moedas ${t.coins} | Descobertas ${t.facts}/${maxF} | Quiz ${t.quiz}/${maxQ} | Mitos derrotados ${t.stomps}</span></p><p class="small">Baseado na obra de José Rivair Macedo (Aula 8: A Metade Invisível da Idade Média).</p><button class="btn" id="again">Jogar de novo</button>`);
+ showCard(`<h1>A Metade Não Mais Invisível</h1><p style="font-size:2em;margin:.2em 0">${"&#9733;".repeat(stars)}${"&#9734;".repeat(3-stars)}</p><p>A mulher medieval não foi uma vítima silenciosa da história. Ela moldou a economia, construiu o imaginário literário e desbravou atalhos intelectuais e religiosos contra um sistema que tentou confiná-la. Elas foram as arquitetas ocultas do mundo moderno.</p><p><b>Sua pontuação: ${total}</b> (${rec})<br><span class="small">Moedas ${t.coins} | Descobertas ${t.facts}/${maxF} | Quiz ${t.quiz}/${maxQ} | Mitos derrotados ${t.stomps}</span></p><p class="small">Baseado na obra de José Rivair Macedo (Aula 8: A Metade Invisível da Idade Média).</p><button class="btn" id="again">Jogar de novo</button>`);
  document.getElementById("again").onclick=()=>showMenu();
 }
 
 /* ================= TELAS ================= */
 function showCard(html){card.innerHTML=html;ov.classList.add("show")}
 function hideCard(){ov.classList.remove("show")}
+const RULES=`<ol class="rules">
+ <li><b>Objetivo:</b> atravesse as 5 fases e chegue à bandeira no fim de cada uma.</li>
+ <li><b>Corações:</b> você tem 3. Encostar de lado em um mito tira 1 coração. Sem corações ou caindo num buraco, você volta para o início da fase ou para o último checkpoint.</li>
+ <li><b>Mitos:</b> são os inimigos com nome. Pule na cabeça deles para derrotá-los.</li>
+ <li><b>Blocos dourados (?):</b> bata neles de baixo para cima para revelar uma descoberta histórica.</li>
+ <li><b>Checkpoint:</b> o estandarte no meio da fase. Depois de passar por ele, você recomeça dali.</li>
+ <li><b>Quiz:</b> no fim de cada fase há 2 perguntas sobre o que você descobriu.</li>
+ <li><b>Chefe final:</b> na fase 5, o Preconceito precisa de 3 pulos na cabeça. Ele fica mais rápido e pula mais a cada golpe. A bandeira só abre depois que ele cai.</li>
+</ol>
+<h3>Pontuação</h3>
+<p style="text-align:left">Moeda: 1 ponto | Descoberta: 5 | Mito derrotado: 2 | Chefe: 20 | Resposta certa: 10.<br>No final você ganha de 1 a 3 estrelas, e o recorde fica salvo no navegador.</p>
+<h3>Controles</h3>
+<p style="text-align:left">Setas ou A/D: andar. Espaço, W ou seta para cima: pular (segure para pular mais alto). P ou Esc: pausar. M: liga/desliga o som. Enter: confirma nas telas. No celular, use os botões na tela com o aparelho na horizontal.</p>`;
+function showPz(v){document.getElementById("pz").classList.toggle("show",v)}
+function startPlay(){hideCard();S.state="play";showPz(true)}
 function showIntro(){
- const L=LEVELS[S.lv];S.state="modal";
- showCard(`<h2>${L.name}</h2><p>${L.intro}</p><p class="small">Objetivo: chegue à bandeira no fim da fase.</p><button class="btn" id="go">Começar</button>`);
- document.getElementById("go").onclick=()=>{hideCard();S.state="play"};
+ const L=LEVELS[S.lv];S.state="modal";showPz(false);
+ showCard(`<h2>${L.name}</h2><p>${L.intro}</p><p class="small">Objetivo: chegue à bandeira no fim da fase. Há um checkpoint no meio do caminho.</p><button class="btn" id="go">Começar</button>`);
+ document.getElementById("go").onclick=startPlay;
+}
+function showRules(back){
+ showCard(`<h2>Regras do jogo</h2>${RULES}<button class="btn" id="go">Voltar</button>`);
+ document.getElementById("go").onclick=back;
+}
+function showPause(){
+ S.state="pause";showPz(false);
+ showCard(`<h2>Pausado</h2><p class="small">${LEVELS[S.lv].name}<br>Pontos: ${scoreNow()} | Tempo: ${fmtTime(S.lvTime)}</p>
+ <button class="btn" id="go">Continuar</button><br>
+ <button class="btn sm" id="ru">Regras</button><button class="btn sm" id="mu">Som: ${S.mute?"desligado":"ligado"}</button><button class="btn sm" id="rs">Reiniciar fase</button><button class="btn sm alt" id="mn">Menu</button>`);
+ document.getElementById("go").onclick=startPlay;
+ document.getElementById("ru").onclick=()=>showRules(showPause);
+ document.getElementById("mu").onclick=()=>{S.mute=!S.mute;showPause()};
+ document.getElementById("rs").onclick=()=>{const t=S.totals;buildLevel(S.lv);S.totals=t;startPlay()};
+ document.getElementById("mn").onclick=showMenu;
 }
 function showMenu(){
- S.state="menu";S.totals={coins:0,facts:0,quiz:0,stomps:0};S.tries=0;
+ S.state="menu";S.totals={coins:0,facts:0,quiz:0,stomps:0};S.tries=0;showPz(false);
  buildLevel(0);
+ let best=0;try{best=+localStorage.getItem("cavaleira-recorde")||0}catch(e){}
  showCard(`<h1>A Cavaleira</h1><p class="sub">A Metade Invisível da Idade Média</p>
- <p><b>Objetivo:</b> guie a cavaleira por 5 fases, derrote os mitos sobre as mulheres medievais e descubra a realidade. No fim de cada fase, responda ao quiz.</p>
- <p class="small"><b>Como jogar:</b> setas ou A/D para andar, espaço ou seta para cima para pular. Pule na cabeça dos mitos para derrotá-los. Bata nos blocos dourados de baixo para cima para ler uma descoberta. No celular, use os botões na tela (deixe o aparelho na horizontal).</p>
- <button class="btn" id="go">Jogar</button>
+ <p>Guie a cavaleira por 5 fases, derrote os mitos sobre as mulheres medievais e descubra a realidade. No fim de cada fase, responda ao quiz.</p>
+ <p class="small">Andar: setas ou A/D. Pular: espaço. Pausar: P.${best?` | Recorde: <b>${best}</b>`:""}</p>
+ <button class="btn" id="go">Jogar</button><button class="btn alt" id="ru">Regras</button>
  <p class="small" style="margin-top:.8em">Ou escolha a fase:</p><div class="grid">${LEVELS.map((l,i)=>`<button class="btn sm" data-lv="${i}">${i+1}</button>`).join("")}</div>`);
  document.getElementById("go").onclick=()=>{buildLevel(0);showIntro()};
+ document.getElementById("ru").onclick=()=>showRules(showMenu);
  card.querySelectorAll("[data-lv]").forEach(b=>b.onclick=()=>{buildLevel(+b.dataset.lv);showIntro()});
 }
 
@@ -437,6 +501,21 @@ function drawFlag(){
  cx.fillStyle=S.flagLocked?"#aaa":"#f6c93a";cx.fillRect(x+26,top+16,8,8);
  if(S.flagLocked){label("trancada",x+12,top-14,"#ddd")}
 }
+function drawCheck(){
+ const L=LEVELS[S.lv];if(!L.check)return;const x=L.check*T-S.cam;if(x<-40||x>W+40)return;
+ const top=GROUND*T-70,on=S.cp!==null;
+ rr(x+6,top,4,70,"#6b4a2a");rr(x+4,top-4,8,6,"#c9962b");
+ const w=Math.sin(S.time*.12)*2;
+ rr(x+10,top+4,22,20+w,on?"#1d3f8a":"#777");rr(x+10,top+4,22,3,on?"#c9962b":"#999");
+ cx.fillStyle=on?"#f6c93a":"#aaa";cx.beginPath();cx.moveTo(x+21,top+9);cx.lineTo(x+25,top+15);cx.lineTo(x+21,top+21);cx.lineTo(x+17,top+15);cx.fill();
+}
+function drawFx(){
+ for(const q of S.parts){cx.globalAlpha=Math.min(1,q.t/15);rr(q.x-S.cam,q.y,4,4,q.col)}
+ cx.globalAlpha=1;
+ cx.font="bold 16px Georgia";cx.textAlign="center";
+ for(const q of S.pops){cx.globalAlpha=Math.min(1,q.t/15);cx.fillStyle="#2a1a12";cx.fillText(q.txt,q.x-S.cam+1,q.y+1);cx.fillStyle="#ffe14a";cx.fillText(q.txt,q.x-S.cam,q.y)}
+ cx.globalAlpha=1;
+}
 function drawHUD(){
  const L=LEVELS[S.lv];
  cx.fillStyle="rgba(20,12,8,.62)";cx.fillRect(0,0,W,30);
@@ -444,12 +523,14 @@ function drawHUD(){
  for(let i=0;i<3;i++){cx.fillStyle=i<S.hearts?"#e74c3c":"#555";cx.fillText("♥",12+i*22,22)}
  cx.fillStyle="#f6c93a";cx.fillText("● "+S.lvCoins+"/"+S.coins.length,92,21);
  cx.fillStyle="#ffe9a8";cx.fillText("? "+S.levelFacts.size+"/"+L.facts.length,176,21);
- cx.textAlign="right";cx.fillStyle="#fff";cx.fillText(L.name,W-12,21);
+ cx.fillStyle="#cfe3ff";cx.fillText("\u23F1 "+fmtTime(S.lvTime),236,21);
+ cx.textAlign="center";cx.fillStyle="#fff";cx.font="bold 14px Georgia";cx.fillText(L.name,W/2+40,21);
+ cx.textAlign="right";cx.font="bold 15px Georgia";cx.fillStyle="#ffe9a8";cx.fillText(String(scoreNow()).padStart(4,"0")+" pts",W-44,21);
  if(S.toastT>0){cx.textAlign="center";cx.font="bold 18px Georgia";const w=cx.measureText(S.toast).width+30;cx.globalAlpha=Math.min(1,S.toastT/20);cx.fillStyle="rgba(20,12,8,.85)";cx.fillRect(W/2-w/2,48,w,30);cx.fillStyle="#ffe9a8";cx.fillText(S.toast,W/2,69);cx.globalAlpha=1}
 }
 function render(){
  drawBg();
- cx.save();drawTiles();drawCoins();drawFlag();S.enemies.forEach(drawEnemy);if(S.player)drawHero();cx.restore();
+ cx.save();if(S.shake>0)cx.translate((Math.random()-.5)*S.shake*.6,(Math.random()-.5)*S.shake*.6);drawTiles();drawCoins();drawCheck();drawFlag();S.enemies.forEach(drawEnemy);if(S.player)drawHero();drawFx();cx.restore();
  drawHUD();
 }
 
@@ -463,14 +544,20 @@ function loop(ts){
 
 /* ================= CONTROLES ================= */
 const map={ArrowLeft:"l",KeyA:"l",ArrowRight:"r",KeyD:"r",ArrowUp:"j",KeyW:"j",Space:"j"};
-addEventListener("keydown",e=>{const k=map[e.code];if(k){keys[k]=true;e.preventDefault()}});
+addEventListener("keydown",e=>{
+ if(e.repeat&&!map[e.code])return;
+ if(e.code==="KeyP"||e.code==="Escape"){if(S.state==="play"){showPause();return}if(S.state==="pause"){startPlay();return}}
+ if(e.code==="KeyM"){S.mute=!S.mute;say(S.mute?"Som desligado":"Som ligado");return}
+ if(e.code==="Enter"&&S.state!=="play"){const b=document.getElementById("nx")||document.getElementById("go");if(b){b.click();e.preventDefault()}return}
+ const k=map[e.code];if(k){keys[k]=true;e.preventDefault()}});
+document.getElementById("pz").onclick=e=>{e.preventDefault();if(S.state==="play")showPause()};
 addEventListener("keyup",e=>{const k=map[e.code];if(k){keys[k]=false;e.preventDefault()}});
 function bindBtn(id,k){const el=document.getElementById(id);
  const on=e=>{e.preventDefault();keys[k]=true;el.classList.add("on")},off=e=>{e.preventDefault();keys[k]=false;el.classList.remove("on")};
  el.addEventListener("pointerdown",on);el.addEventListener("pointerup",off);el.addEventListener("pointercancel",off);el.addEventListener("pointerleave",off);
  el.addEventListener("contextmenu",e=>e.preventDefault());}
 bindBtn("bl","l");bindBtn("br","r");bindBtn("bj","j");
-addEventListener("blur",()=>{keys.l=keys.r=keys.j=false});
+addEventListener("blur",()=>{keys.l=keys.r=keys.j=false;if(S.state==="play")showPause()});
 
 showMenu();
 requestAnimationFrame(loop);
